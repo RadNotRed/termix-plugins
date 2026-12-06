@@ -1,12 +1,94 @@
 import { createHash } from "node:crypto";
 import type { Request, Response, Router } from "express";
+import { StringDecoder } from "node:string_decoder";
+import type { Readable } from "node:stream";
 import type { PluginContext } from "@termix-ssh/plugin-sdk/backend";
 import { PiholeClient, PiholeError, normalizeBaseUrl, type DomainKind, type DomainType } from "./client.js";
 
 const IDLE_MS = 15 * 60_000;
+const SSH_TIMEOUT_MS = 600_000;
+const MAX_SSH_OUTPUT_BYTES = 262_144;
+const UPGRADE_COMMAND = "if [ -f /.dockerenv ] || [ -f /run/.containerenv ] || grep -qaE '(docker|kubepods|containerd)' /proc/1/cgroup; then echo 'Container installation: update through your deployment manager.' >&2; exit 78; fi; if [ \"$(id -u)\" = 0 ]; then pihole -up; else sudo -n pihole -up; fi";
+const UPGRADE_FAILURE = "The update failed. Check Pi-hole on the host and ensure SSH can run pihole -up as root or with noninteractive sudo.";
+
+interface UpgradeChannel extends Readable {
+  stderr: Readable;
+}
+interface UpgradeSshClient {
+  exec(command: string, callback: (error: Error | undefined, channel: UpgradeChannel) => void): void;
+}
 class RouteError extends Error {
   constructor(message: string, readonly status: number, readonly code: string) { super(message); }
 }
+const upgradeTimeout = () => new RouteError("The update timed out. Check the Pi-hole host before retrying.", 504, "UPDATE_TIMEOUT");
+
+function checkUpgradeResult(code: number | null) {
+  if (code === 78) throw new RouteError("Update container installations through your container deployment manager.", 409, "CONTAINER_UPDATE");
+  if (code !== 0) throw new RouteError(UPGRADE_FAILURE, 502, "UPDATE_FAILED");
+}
+
+async function streamUpgrade(ctx: PluginContext, hostId: number, res: Response) {
+  let disconnected = false;
+  res.once("close", () => { disconnected = true; });
+  res.set({
+    "Content-Type": "text/event-stream; charset=utf-8",
+    "Cache-Control": "no-store, no-transform",
+    "X-Accel-Buffering": "no",
+  });
+  const write = (event: { output: string } | { ok: boolean; error?: string; truncated?: boolean }) => {
+    if (!disconnected) res.write(`data: ${JSON.stringify(event)}\n\n`);
+  };
+  write({ output: "Connecting over SSH…\n" });
+  const heartbeat = setInterval(() => { if (!disconnected) res.write(": keepalive\n\n"); }, 15_000);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const { client, dispose } = await ctx.ssh.connect<UpgradeSshClient>(hostId, { purpose: "pihole-update" });
+    let truncated = false;
+    try {
+      if (disconnected) return;
+      let remaining = MAX_SSH_OUTPUT_BYTES;
+      const code = await new Promise<number | null>((resolve, reject) => {
+        timer = setTimeout(() => {
+          reject(upgradeTimeout());
+        }, SSH_TIMEOUT_MS);
+        client.exec(UPGRADE_COMMAND, (error, channel) => {
+          if (error) { reject(error); return; }
+          write({ output: "Running pihole -up…\n" });
+          // Each SSH stream can split a UTF-8 character across chunks.
+          const stdout = new StringDecoder("utf8");
+          const stderr = new StringDecoder("utf8");
+          const forward = (decoder: StringDecoder) => (chunk: Buffer | Uint8Array) => {
+            const bytes = Buffer.from(chunk);
+            if (bytes.length > remaining) truncated = true;
+            const output = decoder.write(bytes.subarray(0, remaining));
+            remaining = Math.max(0, remaining - bytes.length);
+            if (output) write({ output });
+          };
+          channel.on("data", forward(stdout));
+          channel.stderr.on("data", forward(stderr));
+          channel.once("error", reject);
+          channel.stderr.once("error", reject);
+          channel.once("close", (exitCode?: number) => {
+            const tail = stdout.end() + stderr.end();
+            if (tail) write({ output: tail });
+            resolve(exitCode ?? null);
+          });
+        });
+      });
+      checkUpgradeResult(code);
+    } finally {
+      clearTimeout(timer);
+      await dispose();
+    }
+    write({ ok: true, truncated });
+  } catch (error) {
+    write({ ok: false, error: error instanceof RouteError ? error.message : UPGRADE_FAILURE });
+  } finally {
+    clearInterval(heartbeat);
+    res.end();
+  }
+}
+
 interface CachedSession { client: PiholeClient; fingerprint: string; touched: number }
 
 /** Exported to exercise the mounted routes without a running Termix instance. */
@@ -212,15 +294,16 @@ export function mountRoutes(ctx: PluginContext, router: Router): () => Promise<v
       const versions = await client.versions();
       if (!versions || ![versions.core, versions.web, versions.ftl].every(component => component && typeof component === "object" && component.local && typeof component.local === "object" && (component.local.version === null || typeof component.local.version === "string") && component.remote && typeof component.remote === "object") || !versions.docker || ![null, "string"].includes(versions.docker.local === null ? null : typeof versions.docker.local)) throw new RouteError("Could not identify this Pi-hole installation. Check its version before updating.", 409, "INVALID_VERSION_INFO");
       if (versions.docker?.local) throw new RouteError("Update container installations through your container deployment manager.", 409, "CONTAINER_UPDATE");
-      // No user-supplied data enters the command. Detect container/root remotely.
-      const command = "if [ -f /.dockerenv ] || [ -f /run/.containerenv ] || grep -qaE '(docker|kubepods|containerd)' /proc/1/cgroup; then echo 'Container installation: update through your deployment manager.' >&2; exit 78; fi; if [ \"$(id -u)\" = 0 ]; then pihole -up; else sudo -n pihole -up; fi";
-      const update = await ctx.ssh.exec(c.hostId, command, { timeoutMs: 600_000, maxOutputBytes: 262_144 });
-      if (update.timedOut) throw new RouteError("The update timed out. Check the Pi-hole host before retrying.", 504, "UPDATE_TIMEOUT");
-      if (update.code === 78) throw new RouteError("Update container installations through your container deployment manager.", 409, "CONTAINER_UPDATE");
-      if (update.code !== 0) throw new RouteError("The update failed. Check Pi-hole on the host and ensure SSH can run pihole -up as root or with noninteractive sudo.", 502, "UPDATE_FAILED");
+      if (req.get("accept") === "text/event-stream") {
+        await streamUpgrade(ctx, c.hostId, res);
+        return;
+      }
+      const update = await ctx.ssh.exec(c.hostId, UPGRADE_COMMAND, { timeoutMs: SSH_TIMEOUT_MS, maxOutputBytes: MAX_SSH_OUTPUT_BYTES });
+      if (update.timedOut) throw upgradeTimeout();
+      checkUpgradeResult(update.code);
       return { ok: true, output: `${update.stdout}\n${update.stderr}`.trim(), truncated: update.truncated };
     });
-    res.json(result);
+    if (result) res.json(result);
   }));
 
   router.post("/hosts/:id/domains", route(async (req, res) => {

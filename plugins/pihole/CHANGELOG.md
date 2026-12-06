@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1
+
+### Added
+
+- Live SSH upgrade output below the maintenance controls, with the final result.
+- A Recent Queries row selector with 15 rows by default and options for 10, 20, 50, or 100.
+
 ## 0.2.0
 
 ### Changed

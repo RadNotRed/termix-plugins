@@ -21,7 +21,42 @@ function errorMessage(error: unknown): string {
   return e.response?.data?.error || e.message || "Could not contact Pi-hole.";
 }
 function isAuthError(error: unknown) {
-  return (error as { response?: { data?: { code?: string } } }).response?.data?.code === "PIHOLE_AUTH_REQUIRED";
+  const apiError = error as { code?: string; response?: { data?: { code?: string } } };
+  return (apiError.response?.data?.code ?? apiError.code) === "PIHOLE_AUTH_REQUIRED";
+}
+
+async function readUpgrade(response: Response, append: (text: string) => void) {
+  if (!response.ok) {
+    const data = await response.json().catch(() => null) as { error?: string; code?: string } | null;
+    throw Object.assign(new Error(data?.error ?? "Could not start the Pi-hole upgrade."), { code: data?.code });
+  }
+  if (!response.body || !response.headers.get("content-type")?.startsWith("text/event-stream")) {
+    throw new Error("Termix did not return an upgrade log. Check the Pi-hole host before retrying.");
+  }
+
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let pending = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) throw new Error("The upgrade log disconnected. Check the Pi-hole host before retrying.");
+      const lines = (pending + value).split("\n");
+      pending = lines.pop() ?? "";
+      for (const line of lines) {
+        if (!line.startsWith("data: ")) continue;
+        const event = JSON.parse(line.slice(6)) as { output?: string; ok?: boolean; error?: string; truncated?: boolean };
+        if (event.output) append(event.output);
+        if (event.ok === false) throw new Error(event.error ?? "The Pi-hole upgrade failed.");
+        if (event.ok === true) {
+          if (event.truncated) append("\nOutput truncated.\n");
+          return;
+        }
+      }
+    }
+  } finally {
+    await reader.cancel().catch(() => undefined);
+    reader.releaseLock();
+  }
 }
 export function HostSettings({ form, updateForm }: HostEditorSectionProps) {
   const values = form.pluginSettings?.pihole ?? {};
@@ -40,7 +75,7 @@ export function HostSettings({ form, updateForm }: HostEditorSectionProps) {
   </div>;
 }
 
-export function PiholePanel({ host, isVisible, compact = false }: { host: PluginHostRecord; isVisible: boolean; compact?: boolean }) {
+export function PiholePanel({ host, isVisible, compact = false, fetchStream }: { host: PluginHostRecord; isVisible: boolean; compact?: boolean; fetchStream?: TermixApp["fetch"] }) {
   const api = usePluginApi();
   const tabs = useTabs();
   const confirm = useConfirm();
@@ -50,11 +85,15 @@ export function PiholePanel({ host, isVisible, compact = false }: { host: Plugin
   const [needsLogin, setNeedsLogin] = useState(false);
   const [busy, setBusy] = useState("");
   const [output, setOutput] = useState("");
+  const [upgradeLog, setUpgradeLog] = useState("");
+  const [upgradeStatus, setUpgradeStatus] = useState("");
+  const consoleRef = useRef<HTMLPreElement>(null);
   const [password, setPassword] = useState("");
   const [totp, setTotp] = useState("");
   const [remember, setRemember] = useState(false);
   const [duration, setDuration] = useState("300");
   const [search, setSearch] = useState("");
+  const [queryLimit, setQueryLimit] = useState(15);
   const [domain, setDomain] = useState("");
   const [ruleType, setRuleType] = useState("deny");
   const [ruleKind, setRuleKind] = useState("exact");
@@ -88,6 +127,14 @@ export function PiholePanel({ host, isVisible, compact = false }: { host: Plugin
     setPassword(""); setTotp("");
     return () => { generation.current++; inFlight.current?.abort(); inFlight.current = null; };
   }, [path, api]);
+  const showUpgradeConsole = Boolean(upgradeStatus);
+  useEffect(() => {
+    if (showUpgradeConsole) consoleRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [showUpgradeConsole]);
+  useEffect(() => {
+    const console = consoleRef.current;
+    if (console) console.scrollTop = console.scrollHeight;
+  }, [upgradeLog]);
   useEffect(() => {
     if (!isVisible) return;
     let stopped = false;
@@ -117,9 +164,30 @@ export function PiholePanel({ host, isVisible, compact = false }: { host: Plugin
     const titles = { gravity: "Refresh blocklists?", restartDns: "Restart Pi-hole DNS?", update: "Upgrade Pi-hole software?" };
     const descriptions = { gravity: "Download subscribed blocklists and rebuild gravity. This may take several minutes.", restartDns: "DNS resolution may briefly be interrupted.", update: "Run pihole -up over SSH on this host. This changes installed software and may interrupt DNS. Confirm the web address and SSH host are the same installation." };
     if (!await confirm({ title: titles[kind], description: descriptions[kind], confirmLabel: "Continue", destructive: kind !== "gravity" })) return;
-    await run(kind === "update" ? "Upgrading Pi-hole" : kind === "gravity" ? "Refreshing blocklists" : "Restarting DNS", async () => {
-      const { data } = await api.post<{ output?: string; truncated?: boolean }>(`${path}/actions`, { action: kind, confirm: true }, { timeout: 660000 });
-      setOutput((data.output || "Operation completed.") + (data.truncated ? "\nOutput truncated." : ""));
+    if (kind === "update" && fetchStream) {
+      await run("Upgrading Pi-hole", async () => {
+        setUpgradeLog("");
+        setUpgradeStatus("Checking the Pi-hole installation…");
+        try {
+          const response = await fetchStream(`${path}/actions`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+            body: JSON.stringify({ action: kind, confirm: true }),
+          });
+          setUpgradeStatus("SSH upgrade in progress…");
+          await readUpgrade(response, text => setUpgradeLog(log => log + text));
+          setUpgradeStatus("Upgrade complete.");
+        } catch (error) {
+          setUpgradeStatus("Upgrade failed.");
+          setUpgradeLog(log => log + (log ? "\n" : "") + errorMessage(error));
+          throw error;
+        }
+      });
+      return;
+    }
+    await run(kind === "gravity" ? "Refreshing blocklists" : "Restarting DNS", async () => {
+      const { data } = await api.post<{ output?: string }>(`${path}/actions`, { action: kind, confirm: true }, { timeout: 660000 });
+      setOutput(data.output || "Operation completed.");
     });
   }
   async function saveRule(e: FormEvent) {
@@ -127,6 +195,8 @@ export function PiholePanel({ host, isVisible, compact = false }: { host: Plugin
     if (!await confirm({ title: `${ruleRemove ? "Remove" : "Add"} ${ruleType} rule?`, description: domain, confirmLabel: ruleRemove ? "Remove" : "Add", destructive: ruleRemove })) return;
     await run("Saving rule", async () => { await api.post(`${path}/domains`, { domain, type: ruleType, kind: ruleKind, remove: ruleRemove }); setDomain(""); setOutput("Domain rule saved."); });
   }
+  const matchingQueries = (details?.queries ?? []).filter(q => `${q.domain} ${q.client.name || ""} ${q.client.ip} ${q.status || ""}`.toLowerCase().includes(search.toLowerCase()));
+  const visibleQueries = matchingQueries.slice(0, queryLimit);
   if (!enabled(host)) return <p className="p-4 text-sm text-muted-foreground">Enable Pi-hole in this host’s settings first.</p>;
   return <div className="h-full overflow-auto bg-background text-foreground"><div className="mx-auto max-w-7xl space-y-5 p-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -178,10 +248,21 @@ export function PiholePanel({ host, isVisible, compact = false }: { host: Plugin
           <Ranked title="Top blocked domains" items={(details?.blockedDomains ?? []).map(d => ({ name: d.domain, count: d.count }))} />
           <Ranked title="Top clients" items={(details?.topClients ?? []).map(c => ({ name: c.name || c.ip, count: c.count }))} />
         </div>
-        <section className="space-y-3 rounded-lg border p-4"><div className="flex flex-wrap items-center justify-between gap-3"><h3 className="font-semibold">Recent queries</h3><Input className="max-w-xs" placeholder="Filter domain, client or status" aria-label="Filter queries" value={search} onChange={e => setSearch(e.target.value)} /></div>
+        <section className="space-y-3 rounded-lg border p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h3 className="font-semibold">Recent queries</h3>
+            <div className="flex flex-wrap items-center gap-2">
+              <Input className="max-w-xs" placeholder="Filter domain, client or status" aria-label="Filter queries" value={search} onChange={e => setSearch(e.target.value)} />
+              <label className="flex items-center gap-2 text-sm">Rows
+                <select className={inputClass} value={queryLimit} onChange={e => setQueryLimit(Number(e.target.value))}>
+                  {[10, 15, 20, 50, 100].map(limit => <option key={limit} value={limit}>{limit}</option>)}
+                </select>
+              </label>
+            </div>
+          </div>
           <div className="overflow-x-auto"><table className="w-full text-left text-xs"><thead><tr className="border-b text-muted-foreground"><th className="p-2">Time</th><th className="p-2">Domain</th><th className="p-2">Client</th><th className="p-2">Type</th><th className="p-2">Status</th><th className="p-2">Reply</th></tr></thead><tbody>
-            {(details?.queries ?? []).filter(q => `${q.domain} ${q.client.name || ""} ${q.client.ip} ${q.status || ""}`.toLowerCase().includes(search.toLowerCase())).map(q => <tr key={q.id} className="border-b last:border-0"><td className="whitespace-nowrap p-2">{new Date(q.time * 1000).toLocaleTimeString()}</td><td className="max-w-xs break-all p-2">{q.domain}</td><td className="p-2">{q.client.name || q.client.ip}</td><td className="p-2">{q.type}</td><td className="p-2">{q.status || "—"}</td><td className="p-2">{number(q.reply?.time == null ? null : q.reply.time * 1000)} ms</td></tr>)}
-          </tbody></table></div>{!details?.queries.length && <p className="text-sm text-muted-foreground">No recent queries available.</p>}
+            {visibleQueries.map(q => <tr key={q.id} className="border-b last:border-0"><td className="whitespace-nowrap p-2">{new Date(q.time * 1000).toLocaleTimeString()}</td><td className="max-w-xs break-all p-2">{q.domain}</td><td className="p-2">{q.client.name || q.client.ip}</td><td className="p-2">{q.type}</td><td className="p-2">{q.status || "—"}</td><td className="p-2">{number(q.reply?.time == null ? null : q.reply.time * 1000)} ms</td></tr>)}
+          </tbody></table></div>{visibleQueries.length === 0 && <p className="text-sm text-muted-foreground">{search ? "No matching queries." : "No recent queries available."}</p>}
         </section>
         {snapshot.canManage && <section className="space-y-3 rounded-lg border p-4"><h3 className="font-semibold">Domain rules</h3><form className="flex flex-wrap gap-2" onSubmit={e => void saveRule(e)}>
           <Input className="min-w-48 flex-1" aria-label="Domain or regular expression" placeholder="example.com or regular expression" value={domain} onChange={e => setDomain(e.target.value)} required maxLength={4096} />
@@ -197,11 +278,16 @@ export function PiholePanel({ host, isVisible, compact = false }: { host: Plugin
             return <div key={key} className="rounded-md bg-muted p-3 text-sm"><span className="font-medium">{key === "ftl" ? "FTL" : key === "web" ? "Web interface" : "Pi-hole core"}</span><p>{v?.local?.version || "Unavailable"}</p><p className="text-xs text-muted-foreground">{update ? `Available: ${v.remote.version}` : v?.remote?.version ? "Matches latest reported version" : "Latest version unavailable"}</p></div>;
           })}</div>
           {snapshot.versions?.docker?.local && <p className="text-sm text-muted-foreground">Docker {snapshot.versions.docker.local} · update the image through your deployment manager.</p>}
-          {snapshot.canManage && <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={!!busy} onClick={() => void action("gravity")}>Refresh blocklists</Button><Button variant="outline" disabled={!!busy} onClick={() => void action("restartDns")}>Restart DNS</Button>{snapshot.allowSshUpdate && !snapshot.versions?.docker?.local && <Button variant="outline" disabled={!!busy || !snapshot.versions} onClick={() => void action("update")}>Upgrade Pi-hole over SSH</Button>}</div>}
+          {snapshot.canManage && <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={!!busy} onClick={() => void action("gravity")}>Refresh blocklists</Button><Button variant="outline" disabled={!!busy} onClick={() => void action("restartDns")}>Restart DNS</Button>{fetchStream && snapshot.allowSshUpdate && !snapshot.versions?.docker?.local && <Button variant="outline" disabled={!!busy || !snapshot.versions} onClick={() => void action("update")}>Upgrade Pi-hole over SSH</Button>}</div>}
         </section>
       </>}
-      {[...snapshot.warnings, ...(details?.warnings ?? [])].map((warning, i) => <p key={i} className="text-xs text-muted-foreground">{warning}</p>)}
     </>}
+    {showUpgradeConsole && <section className="space-y-2 rounded-lg border p-4">
+      <h3 className="font-semibold">SSH upgrade console</h3>
+      <p role="status" className="text-sm text-muted-foreground">{upgradeStatus}</p>
+      <pre ref={consoleRef} tabIndex={0} aria-label="SSH upgrade output" className="max-h-64 min-h-20 overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted p-3 text-xs">{upgradeLog.replace(/\x1B\[[0-?]*[ -/]*[@-~]/g, "").replace(/\r\n?/g, "\n")}</pre>
+    </section>}
+    {snapshot && [...snapshot.warnings, ...(details?.warnings ?? [])].map((warning, i) => <p key={i} className="text-xs text-muted-foreground">{warning}</p>)}
     {output && <details open className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">Operation output</summary><pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-all text-xs">{output}</pre></details>}
   </div></div>;
 }
@@ -219,7 +305,6 @@ export function Activity({ history }: { history: HistoryPoint[] }) {
   const points = (key: "total" | "blocked") => history.map((p, i) => `${i / (history.length - 1) * 1000},${100 - (p[key] || 0) / max * 95}`).join(" ");
   return <section className="rounded-lg border p-4"><div className="flex justify-between gap-3"><h3 className="text-sm font-semibold">Query activity · last 24 hours</h3><span className="text-xs text-muted-foreground">Total (blue) · blocked (red)</span></div><svg className="mt-3 h-32 w-full" viewBox="0 0 1000 105" preserveAspectRatio="none" role="img" aria-label="DNS queries over time, total queries in blue and blocked queries in red"><polyline fill="none" stroke="#3b82f6" strokeWidth="2" vectorEffect="non-scaling-stroke" points={points("total")} /><polyline fill="none" stroke="#ef4444" strokeWidth="2" vectorEffect="non-scaling-stroke" points={points("blocked")} /></svg><div className="flex justify-between text-xs text-muted-foreground"><span>{new Date(history[0]!.timestamp * 1000).toLocaleTimeString()}</span><span>{new Date(history[history.length - 1]!.timestamp * 1000).toLocaleTimeString()}</span></div></section>;
 }
-function Tab({ host, isVisible }: TabProps) { return host ? <PiholePanel key={host.id} host={host} isVisible={isVisible} /> : null; }
 function Companion({ host, isVisible }: CompanionProps) { return host ? <PiholePanel key={host.id} host={host} isVisible={isVisible} compact /> : null; }
 function CardRow({ host, isVisible, open }: { host: PluginHostRecord; isVisible: boolean; open: () => void }) {
   const api = usePluginApi();
@@ -244,6 +329,9 @@ function Card({ isVisible }: DashboardCardProps) {
 }
 export function activate(app: TermixApp) {
   app.registerHostEditorSection({ id: "pihole", group: "top", titleKey: "title", icon: ShieldCheck, order: 90, component: HostSettings });
+  function Tab({ host, isVisible }: TabProps) {
+    return host ? <PiholePanel key={host.id} host={host} isVisible={isVisible} fetchStream={app.fetch} /> : null;
+  }
   app.registerTab("pihole", Tab, { icon: ShieldCheck, titleKey: "title", requiresHost: true, noHostMessageKey: "noHost", restore: enabled });
   app.registerHostAction({ id: "pihole", titleKey: "title", icon: ShieldCheck, kind: "open", order: 95, tabType: "pihole", when: enabled });
   app.registerCompanion("pihole-status", Companion, { titleKey: "title", icon: ShieldCheck, order: 95, when: (_tab, host) => enabled(host), useDefaults: () => ({ side: "bottom", size: 320, open: false }) });

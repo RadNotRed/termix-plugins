@@ -1,7 +1,7 @@
 {
   "id": "pihole",
   "name": "Pi-hole",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Monitor Pi-hole hosts, manage DNS blocking and refresh blocklists from Termix.",
   "author": {
     "name": "Pi-hole plugin contributors"

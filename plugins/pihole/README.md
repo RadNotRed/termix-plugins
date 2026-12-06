@@ -18,7 +18,7 @@ npm run build
 npm run pack
 ```
 
-Enable Termix's plugin developer mode and select the generated `pihole-0.2.0.tmxplug` under **Plugins → Install from file**. Use the registry installation for release updates.
+Enable Termix's plugin developer mode and select the generated `pihole-0.2.1.tmxplug` under **Plugins → Install from file**. Use the registry installation for release updates.
 
 ## Set up
 
@@ -33,12 +33,12 @@ Requests originate from the Termix server, not the browser. The server must reac
 ## Features
 
 - Total and blocked queries, blocked percentage, active clients and gravity size.
-- 24-hour activity graph, top requested/blocked domains and clients, searchable recent queries.
+- 24-hour activity graph, top requested/blocked domains and clients, searchable recent queries with a configurable row limit.
 - Enable blocking or pause for 30 seconds, 1 minute, 5 minutes, 1 hour, or indefinitely.
 - Add/remove exact or regex allow/deny rules.
 - System utilization and uptime, local and latest-reported Core/Web/FTL versions.
 - Confirmed gravity refresh (blocklist update) and DNS restart.
-- Confirmed **software upgrade over SSH**, only if enabled on that host. This runs the fixed `pihole -up` command as root or through `sudo -n`. It requires working Termix SSH credentials and the SSH host must be the same Pi-hole as the web address. Docker/Podman container images belong to their deployment manager and are refused here; native installations inside Proxmox LXC use the normal SSH upgrade. No automatic upgrades run.
+- Confirmed **software upgrade over SSH**, only if enabled on that host. This runs the fixed `pihole -up` command as root or through `sudo -n`. It requires working Termix SSH credentials and the SSH host must be the same Pi-hole as the web address. Docker/Podman container images belong to their deployment manager and are refused here; native installations inside Proxmox LXC use the normal SSH upgrade. The console below the maintenance controls shows the upgrade output as it arrives. No automatic upgrades run.
 
 The plugin uses the Termix instance serving its view. When using a linked desktop, install it on the linked server for a server-managed deployment. Stats refresh while visible, normally every 30 seconds (configurable for the tab/panel). Optional endpoint failures are reported without hiding the available stats. Pi-hole privacy settings can limit query information. Version availability comes from Pi-hole’s own version reporting; this plugin does not force remote version checks.
 

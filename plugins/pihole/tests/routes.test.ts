@@ -1,5 +1,6 @@
 import express from "express";
 import { createServer, type Server } from "node:http";
+import { PassThrough } from "node:stream";
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -42,8 +43,8 @@ describe("Pi-hole route authorization and sessions", () => {
   let secrets: Map<string, string>;
   let ctx: PluginContext;
   const actor = new AsyncLocalStorage<string>();
-  async function request(path: string, body?: unknown, user = "alice", method = body === undefined ? "GET" : "POST") {
-    return fetch(`${origin}/hosts/1/${path}`, { method, headers: { "Content-Type": "application/json", "X-Test-User": user }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  async function request(path: string, body?: unknown, user = "alice", method = body === undefined ? "GET" : "POST", accept = "application/json") {
+    return fetch(`${origin}/hosts/1/${path}`, { method, headers: { "Content-Type": "application/json", "X-Test-User": user, Accept: accept }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
   }
   beforeEach(async () => {
     clients.created.length = 0;
@@ -63,7 +64,7 @@ describe("Pi-hole route authorization and sessions", () => {
         set: vi.fn(async (key: string, value: string | null) => { if (value === null) secrets.delete(`${actor.getStore()}:${key}`); else secrets.set(`${actor.getStore()}:${key}`, value); }),
         delete: vi.fn(async (key: string) => { secrets.delete(`${actor.getStore()}:${key}`); }),
       },
-      ssh: { exec: vi.fn(async () => ({ code: 0, stdout: "updated", stderr: "", timedOut: false, truncated: false })) },
+      ssh: { connect: vi.fn(), exec: vi.fn(async () => ({ code: 0, stdout: "updated", stderr: "", timedOut: false, truncated: false })) },
     } as unknown as PluginContext;
     const app = express();
     app.use(express.json());
@@ -207,6 +208,39 @@ describe("Pi-hole route authorization and sessions", () => {
     const timedOut = await request("actions", { action: "update", confirm: true });
     expect(timedOut.status).toBe(504);
     expect((await timedOut.json()).code).toBe("UPDATE_TIMEOUT");
+  });
+
+  it("streams SSH output before the command exits and reports a remote failure", async () => {
+    const channel = Object.assign(new PassThrough(), { stderr: new PassThrough() });
+    const closeSsh = vi.fn();
+    const exec = vi.fn((_command, callback: (error: undefined, stream: typeof channel) => void) => callback(undefined, channel));
+    vi.mocked(ctx.ssh.connect).mockResolvedValueOnce({ client: { exec }, host: {} as never, jumpClient: null, dispose: closeSsh });
+    const response = await request("actions", { action: "update", confirm: true }, "alice", "POST", "text/event-stream");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("text/event-stream");
+    expect(exec).toHaveBeenCalledWith(expect.stringContaining("sudo -n pihole -up"), expect.any(Function));
+
+    const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
+    channel.write(Buffer.from("Downloading update\n"));
+    channel.stderr.write(Buffer.from("Repository unavailable\n"));
+    let output = "";
+    while (!output.includes("Repository unavailable")) {
+      const chunk = await reader.read();
+      if (chunk.done) throw new Error("The response closed before SSH output arrived.");
+      output += chunk.value;
+    }
+    expect(output).toContain("Downloading update");
+    expect(closeSsh).not.toHaveBeenCalled();
+    expect((await request("actions", { action: "restartDns", confirm: true }, "bob")).status).toBe(409);
+    channel.emit("close", 1);
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      output += chunk.value;
+    }
+    expect(output).toContain('"ok":false');
+    expect(output).toContain("The update failed.");
+    expect(closeSsh).toHaveBeenCalledOnce();
   });
 
   it("serializes actions across users for the same host", async () => {

@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { checkFrameViews, renderWithApp } from '@termix-ssh/plugin-sdk/testing';
-import type { PluginApiClient, PluginHostRecord } from '@termix-ssh/plugin-sdk/frontend';
+import type { PluginApiClient, PluginHostRecord, TermixApp } from '@termix-ssh/plugin-sdk/frontend';
 import { activate } from '../../src/frontend/index';
 import manifest from '../../manifest.json';
 
@@ -15,9 +15,9 @@ const details = { topDomains: [{ domain: 'example.org', count: 120 }], blockedDo
 const authError = { response: { data: { error: 'Sign in to Pi-hole to continue.', code: 'PIHOLE_AUTH_REQUIRED' } } };
 let app: Awaited<ReturnType<typeof renderWithApp>> | undefined;
 afterEach(async () => { cleanup(); await app?.deactivate(); app = undefined; vi.restoreAllMocks(); });
-async function setup(get: ReturnType<typeof vi.fn>, post = vi.fn(async () => ({ data: { ok: true } }))) {
+async function setup(get: ReturnType<typeof vi.fn>, post = vi.fn(async () => ({ data: { ok: true } })), fetchStream?: TermixApp["fetch"]) {
   const api = { get, post, delete: post, put: post, patch: post } as unknown as PluginApiClient;
-  app = await renderWithApp({ activate }, { pluginId: 'pihole', manifest: manifest as never, hosts: [host as unknown as Record<string, unknown>], api });
+  app = await renderWithApp({ activate: app => { if (fetchStream) app.fetch = fetchStream; activate(app); } }, { pluginId: 'pihole', manifest: manifest as never, hosts: [host as unknown as Record<string, unknown>], api });
   app.renderTab('pihole', { host });
   return { get, post, app };
 }
@@ -63,6 +63,50 @@ describe('Pi-hole Termix UI', () => {
     expect(screen.queryByText('12,000')).toBeNull();
     expect(post).toHaveBeenCalledWith('/hosts/1/logout', { forget: true });
   });
+  it('shows 15 recent queries by default and applies the row limit after filtering', async () => {
+    const queries = Array.from({ length: 100 }, (_, id) => ({
+      id, time: 1700000000, domain: `query-${id}.example`, client: { ip: '192.168.1.2' }, type: 'A',
+    }));
+    await setup(vi.fn(async (path: string) => ({ data: path.endsWith('/details') ? { ...details, queries } : snapshot })));
+    await screen.findByText('query-14.example');
+    const rows = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Rows' });
+    expect(rows.value).toBe('15');
+    expect(screen.getAllByRole('row')).toHaveLength(16);
+    fireEvent.change(rows, { target: { value: '100' } });
+    expect(screen.getAllByRole('row')).toHaveLength(101);
+    fireEvent.change(rows, { target: { value: '10' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Filter queries' }), { target: { value: 'query-99' } });
+    expect(screen.getByText('query-99.example')).toBeTruthy();
+    expect(screen.getAllByRole('row')).toHaveLength(2);
+  });
+
+  it('renders SSH output before completion and keeps the final status visible', async () => {
+    let stream!: ReadableStreamDefaultController<Uint8Array>;
+    const body = new ReadableStream<Uint8Array>({ start: controller => { stream = controller; } });
+    const fetchStream = vi.fn(async () => new Response(body, { headers: { 'Content-Type': 'text/event-stream' } }));
+    const versions = { core: {}, web: {}, ftl: {}, docker: { local: null } };
+    const get = vi.fn(async (path: string) => ({ data: path.endsWith('/details') ? details : { ...snapshot, versions, allowSshUpdate: true } }));
+    await setup(get, undefined, fetchStream);
+    fireEvent.click(await screen.findByRole('button', { name: 'Upgrade Pi-hole over SSH' }));
+    const proceed = await screen.findByRole('button', { name: 'Continue' });
+    await act(async () => { fireEvent.click(proceed); });
+    await screen.findByText('SSH upgrade in progress…');
+    expect(fetchStream).toHaveBeenCalledWith('/hosts/1/actions', expect.objectContaining({ method: 'POST', body: '{"action":"update","confirm":true}' }));
+    const encoder = new TextEncoder();
+    await act(async () => {
+      stream.enqueue(encoder.encode(': heartbeat\n\ndata: {"output":"Fetching '));
+      stream.enqueue(encoder.encode('Pi-hole updates"}\n\n'));
+    });
+    expect(await screen.findByText('Fetching Pi-hole updates')).toBeTruthy();
+    expect(screen.queryByText('Upgrade complete.')).toBeNull();
+    await act(async () => {
+      stream.enqueue(encoder.encode('data: {"ok":true}\n\n'));
+      stream.close();
+    });
+    expect(await screen.findByText('Upgrade complete.')).toBeTruthy();
+    expect(screen.getByText('Fetching Pi-hole updates')).toBeTruthy();
+  });
+
   it('offers only read access for viewers', async () => {
     await setup(vi.fn(async (path: string) => ({ data: path.endsWith('/details') ? details : { ...snapshot, canManage: false } })));
     await screen.findByText('12,000');
