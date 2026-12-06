@@ -1,0 +1,91 @@
+name: Release Termix plugin
+
+on:
+  push:
+    tags:
+      - '*-v*'
+
+concurrency:
+  group: termix-plugin-release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      TERMIX_PLUGIN_PUBLIC_KEY: ${{ vars.TERMIX_PLUGIN_PUBLIC_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: plugins/*/package-lock.json
+      - name: Check the tag and manifest
+        run: |
+          git merge-base --is-ancestor HEAD "origin/$DEFAULT_BRANCH"
+          [[ "$GITHUB_REF_NAME" =~ ^([a-z0-9][a-z0-9-]*)-v([0-9]+\.[0-9]+\.[0-9]+)$ ]]
+          plugin=${BASH_REMATCH[1]}
+          version=${BASH_REMATCH[2]}
+          plugin_dir="plugins/$plugin"
+          [[ "$plugin" == "$(node -p 'require(process.argv[1]).id' "./$plugin_dir/manifest.json")" ]]
+          [[ "$version" == "$(node -p 'require(process.argv[1]).version' "./$plugin_dir/manifest.json")" ]]
+          [[ "$version" == "$(node -p 'require(process.argv[1]).version' "./$plugin_dir/package.json")" ]]
+          echo "PLUGIN_VERSION=$version" >> "$GITHUB_ENV"
+          echo "PLUGIN_DIR=$plugin_dir" >> "$GITHUB_ENV"
+          echo "PLUGIN_FILE=$plugin-$version.tmxplug" >> "$GITHUB_ENV"
+      - name: Test and package
+        run: |
+          cd "$PLUGIN_DIR"
+          npm ci
+          npm test
+          npm run typecheck
+          npm run build
+          npm run pack
+      - name: Sign and verify
+        env:
+          TERMIX_PLUGIN_SIGNING_KEY: ${{ secrets.TERMIX_PLUGIN_SIGNING_KEY }}
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/registry" "origin/$DEFAULT_BRANCH"
+          pinned=$(node -p 'require(process.argv[1]).publicKey ?? ""' "$RUNNER_TEMP/registry/termix/index.json")
+          [[ -z "$pinned" || "$pinned" == "$TERMIX_PLUGIN_PUBLIC_KEY" ]]
+          cd "$PLUGIN_DIR"
+          npx --no-install termix-plugin sign "$PLUGIN_FILE"
+          npx --no-install termix-plugin verify "$PLUGIN_FILE" --key "$TERMIX_PLUGIN_PUBLIC_KEY"
+      - name: Publish the signed release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$PLUGIN_DIR"
+          awk -v heading="## $PLUGIN_VERSION" '$0 == heading { notes=1; next } notes && /^## / { exit } notes' CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"
+          if release=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft); then
+            if [[ "$release" == true ]]; then
+              gh release upload "$GITHUB_REF_NAME" "$PLUGIN_FILE" "$PLUGIN_FILE.sig" --clobber
+              gh release edit "$GITHUB_REF_NAME" --draft=false
+            fi
+          else
+            gh release create "$GITHUB_REF_NAME" "$PLUGIN_FILE" "$PLUGIN_FILE.sig" --verify-tag --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/release-notes.md"
+          fi
+
+          mkdir "$RUNNER_TEMP/published"
+          gh release download "$GITHUB_REF_NAME" --pattern "$PLUGIN_FILE" --pattern "$PLUGIN_FILE.sig" --dir "$RUNNER_TEMP/published"
+          cmp "$PLUGIN_FILE" "$RUNNER_TEMP/published/$PLUGIN_FILE"
+          npx --no-install termix-plugin verify "$RUNNER_TEMP/published/$PLUGIN_FILE" --key "$TERMIX_PLUGIN_PUBLIC_KEY"
+      - name: Update the registry index
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          registry="$RUNNER_TEMP/registry"
+          published_at=$(gh release view "$GITHUB_REF_NAME" --json publishedAt --jq .publishedAt)
+          node termix/update-index.mjs "$registry/termix/index.json" "$PLUGIN_DIR/manifest.json" "$RUNNER_TEMP/published/$PLUGIN_FILE" "$published_at"
+          git -C "$registry" add termix/index.json
+          if ! git -C "$registry" diff --cached --quiet; then
+            git -C "$registry" -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Update Termix registry for $GITHUB_REF_NAME"
+            git -C "$registry" push origin "HEAD:refs/heads/$DEFAULT_BRANCH"
+          fi

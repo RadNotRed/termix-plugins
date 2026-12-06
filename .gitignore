@@ -1,0 +1,7 @@
+node_modules/
+dist/
+*.tmxplug
+*.tmxplug.sig
+coverage/
+.env
+*.key

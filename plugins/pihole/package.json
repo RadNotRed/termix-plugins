@@ -1,0 +1,39 @@
+{
+  "name": "@termix-plugin/pihole",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "termix-plugin build",
+    "test": "vitest run",
+    "typecheck": "tsc -p .",
+    "validate": "termix-plugin validate",
+    "pack": "termix-plugin pack",
+    "dev": "termix-plugin dev"
+  },
+  "dependencies": {
+    "lucide-react": "^1.33.0"
+  },
+  "devDependencies": {
+    "@termix-ssh/plugin-sdk": "2.12.0",
+    "@testing-library/react": "^16.3.3",
+    "@types/express": "^5.0.0",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "i18next": "^26.5.12",
+    "jsdom": "^29.0.0",
+    "react-i18next": "^17.1.9",
+    "sonner": "^2.0.8",
+    "typescript": "^5.9.0",
+    "vitest": "^4.0.0"
+  },
+  "peerDependencies": {
+    "express": "^5.2.1",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8"
+  }
+}

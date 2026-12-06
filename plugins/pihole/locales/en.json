@@ -1,0 +1,11 @@
+{
+  "title": "Pi-hole",
+  "noHost": "Select a Pi-hole host to continue.",
+  "settings": {
+    "enabled": "Enable Pi-hole",
+    "url": "Pi-hole web address",
+    "poll": "Refresh interval (seconds)",
+    "sshUpdate": "Allow software upgrades over SSH"
+  },
+  "card": { "title": "Pi-hole instances" }
+}

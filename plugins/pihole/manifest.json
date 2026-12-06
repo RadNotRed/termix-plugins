@@ -1,0 +1,99 @@
+{
+  "id": "pihole",
+  "name": "Pi-hole",
+  "version": "0.2.0",
+  "description": "Monitor Pi-hole hosts, manage DNS blocking and refresh blocklists from Termix.",
+  "author": {
+    "name": "Pi-hole plugin contributors"
+  },
+  "license": "Apache-2.0",
+  "category": "Networking",
+  "icon": "ShieldCheck",
+  "features": [
+    "Per-host Pi-hole settings",
+    "Password, application password and two-factor sign in",
+    "Live statistics, query log, top domains and clients",
+    "Blocking controls and domain rules",
+    "Gravity refresh, DNS restart and opt-in SSH upgrades",
+    "Bottom companion panel and dashboard card"
+  ],
+  "engine": {
+    "termix": ">=26.11.2",
+    "api": "^2.0.0"
+  },
+  "capabilities": [
+    "hosts:read",
+    "secrets:own",
+    "network:outbound",
+    "network:serve",
+    "ui:surface",
+    "ssh:connect",
+    "credentials:use"
+  ],
+  "contributes": {
+    "tabs": [
+      {
+        "id": "pihole",
+        "titleKey": "title",
+        "icon": "ShieldCheck",
+        "openFrom": [
+          "host-context-menu",
+          "palette"
+        ]
+      }
+    ],
+    "settings": {
+      "host": {
+        "fields": [
+          {
+            "key": "enabled",
+            "type": "boolean",
+            "labelKey": "settings.enabled",
+            "default": false,
+            "defaultable": false,
+            "hidden": true
+          },
+          {
+            "key": "baseUrl",
+            "type": "string",
+            "labelKey": "settings.url",
+            "default": "",
+            "defaultable": false,
+            "hidden": true
+          },
+          {
+            "key": "pollInterval",
+            "type": "number",
+            "labelKey": "settings.poll",
+            "default": 30,
+            "min": 30,
+            "max": 3600,
+            "hidden": true
+          },
+          {
+            "key": "allowSshUpdate",
+            "type": "boolean",
+            "labelKey": "settings.sshUpdate",
+            "default": false,
+            "defaultable": false,
+            "ownerOnly": true,
+            "hidden": true
+          }
+        ]
+      }
+    },
+    "dashboardCards": [
+      {
+        "id": "piholes",
+        "titleKey": "card.title",
+        "icon": "ShieldCheck"
+      }
+    ]
+  },
+  "locales": "locales",
+  "platforms": [
+    "linux",
+    "win32",
+    "darwin"
+  ]
+}

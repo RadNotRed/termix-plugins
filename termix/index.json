@@ -1,0 +1,8 @@
+{
+  "$schema": "https://raw.githubusercontent.com/Termix-SSH/Termix-Registry/main/registry-index-schema.json",
+  "registry": "radnotred",
+  "name": "RadNotRed’s Termix Plugins",
+  "apiVersion": 1,
+  "updatedAt": "2026-12-06T00:00:00.000Z",
+  "plugins": []
+}
