@@ -3,6 +3,50 @@
   "registry": "radnotred",
   "name": "RadNotRed’s Termix Plugins",
   "apiVersion": 1,
-  "updatedAt": "2026-12-06T00:00:00.000Z",
-  "plugins": []
+  "updatedAt": "2026-12-06T16:07:04.000Z",
+  "plugins": [
+    {
+      "id": "pihole",
+      "name": "Pi-hole",
+      "description": "Monitor Pi-hole hosts, manage DNS blocking and refresh blocklists from Termix.",
+      "author": "Pi-hole plugin contributors",
+      "category": "Networking",
+      "repository": "https://github.com/RadNotRed/termix-plugins",
+      "icon": "ShieldCheck",
+      "features": [
+        "Per-host Pi-hole settings",
+        "Password, application password and two-factor sign in",
+        "Live statistics, query log, top domains and clients",
+        "Blocking controls and domain rules",
+        "Gravity refresh, DNS restart and opt-in SSH upgrades",
+        "Bottom companion panel and dashboard card"
+      ],
+      "versions": [
+        {
+          "version": "0.2.0",
+          "api": "2",
+          "engine": {
+            "termix": ">=26.11.2",
+            "api": "^2.0.0"
+          },
+          "url": "https://github.com/RadNotRed/termix-plugins/releases/download/pihole-v0.2.0/pihole-0.2.0.tmxplug",
+          "sha256": "81f0efda941ba9cf0a04d55f4fea962468bf3a6b4b4f377cf6be2ace43155faa",
+          "signature": "sUgjGs4EmUGnnIzZS3eWapbKbWb23RUA2uG8HE4OYnU9nafCvj9Z8yuD0jdkG8Y9Tj+jdt6jCsZd3Mi2gw+dBQ==",
+          "size": 53968,
+          "capabilities": [
+            "hosts:read",
+            "secrets:own",
+            "network:outbound",
+            "network:serve",
+            "ui:surface",
+            "ssh:connect",
+            "credentials:use"
+          ],
+          "releaseNotesUrl": "https://github.com/RadNotRed/termix-plugins/releases/tag/pihole-v0.2.0",
+          "publishedAt": "2026-12-06T16:07:04Z"
+        }
+      ]
+    }
+  ],
+  "publicKey": "4d7FAdeLOBKx15GWTknmOcjWiuhrGZx+nOcw7SvwWRE="
 }
