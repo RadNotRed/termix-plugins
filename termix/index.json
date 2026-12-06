@@ -3,7 +3,7 @@
   "registry": "radnotred",
   "name": "RadNotRed’s Termix Plugins",
   "apiVersion": 1,
-  "updatedAt": "2026-12-06T16:07:04.000Z",
+  "updatedAt": "2026-12-06T16:25:09.000Z",
   "plugins": [
     {
       "id": "pihole",
@@ -22,6 +22,29 @@
         "Bottom companion panel and dashboard card"
       ],
       "versions": [
+        {
+          "version": "0.2.1",
+          "api": "2",
+          "engine": {
+            "termix": ">=26.11.2",
+            "api": "^2.0.0"
+          },
+          "url": "https://github.com/RadNotRed/termix-plugins/releases/download/pihole-v0.2.1/pihole-0.2.1.tmxplug",
+          "sha256": "25a508a8875ebbc84d3566f9fa71d45b993b17133febb9a78116a2d1d71c1c52",
+          "signature": "nlJnz50816zkXyu/DyZMDqvI8IzbppWNlUhY4OIbe75ag2bLEzW9dojYTAT5us1uqQmG05Y1PEfEL4tlIZe0Dw==",
+          "size": 59627,
+          "capabilities": [
+            "hosts:read",
+            "secrets:own",
+            "network:outbound",
+            "network:serve",
+            "ui:surface",
+            "ssh:connect",
+            "credentials:use"
+          ],
+          "releaseNotesUrl": "https://github.com/RadNotRed/termix-plugins/releases/tag/pihole-v0.2.1",
+          "publishedAt": "2026-12-06T16:25:09Z"
+        },
         {
           "version": "0.2.0",
           "api": "2",
