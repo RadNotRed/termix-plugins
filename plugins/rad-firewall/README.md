@@ -16,6 +16,8 @@ The target needs Python 3.9+, nft and root privileges. Termix uses its saved SSH
 
 ## Inspect and export
 
+Each host tab keeps its own in-memory snapshots. The first load fetches up to 24 tables together within a 2 MiB budget. Additional tables load on demand. Switch tables without reconnecting while cached. Refresh for fresh rules and counters, especially after changes in another tab. Switching targets, starting a trial and closing the tab clear its cache. Review and deployment always check the live revision.
+
 Choose a family and table. Search rules by address, interface, chain, port, verdict or comment. **Live counters** shows the current snapshot including handles and configured counters. Refresh to resample. **Editor** shows the native table including sets, chain priorities and policy. The guided view works best on standard one-rule-per-line output. Use the native editor for complex constructs.
 
 **Export table** saves your draft as a single .nft table. **Export all** saves the full live ruleset for reference, including manager-owned tables. **Load file** extracts only the selected matching table from a normal nft listing or a table export. It does not execute shell scripts, global flushes or includes. Maximum import size is 4 MiB, with a 48 KiB limit on a single editable table.

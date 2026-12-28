@@ -264,6 +264,9 @@ export function Panel({ host }: { host: PluginHostRecord }) {
     [review, preview] = useState(false),
     [trial, arm] = useState<{ id: string; until: number }>(),
     [stack, remember] = useState<string[]>([]);
+  // The panel is mounted once per host tab. No shared cache or browser storage.
+  const cache = useRef(new Map<string, { value: Snapshot; at: number }>());
+  const [sampledAt, setSampledAt] = useState(0);
   const file = useRef<HTMLInputElement>(null);
   const cts = list?.guests ?? [];
   const dirty = draft !== snapshot.text || !!form,
@@ -300,20 +303,53 @@ export function Panel({ host }: { host: PluginHostRecord }) {
     tell("");
     fail("");
   }
-  async function open(t: Table, c = ct) {
+  function cacheKey(t: Table, c: string) {
+    return JSON.stringify([host.id, c, t.family, t.name]);
+  }
+  function display(t: Table, value: Snapshot, at: number) {
+    reset();
+    select(t);
+    snap(value);
+    setSampledAt(at);
+    setDraft(value.text || template(t));
+    if (!value.text) show("Editor");
+  }
+  async function open(t: Table, c = ct, creating = false) {
+    const id = cacheKey(t, c);
+    const saved = cache.current.get(id);
+    if (saved && !creating) {
+      display(t, saved.value, saved.at);
+      return;
+    }
     const value: Snapshot = await call("read", {
       ct: c,
       family: t.family,
       name: t.name,
     });
-    reset();
-    select(t);
-    snap(value);
-    setDraft(value.text || template(t));
-    if (!value.text) show("Editor");
+    if (!value.text && !creating)
+      throw Error("This table disappeared. Refresh the target.");
+    const at = Date.now();
+    if (value.text) {
+      // Bound memory even when several very large tables are read on demand.
+      if (cache.current.size >= 32)
+        cache.current.delete(cache.current.keys().next().value!);
+      cache.current.set(id, { value, at });
+    }
+    display(t, value, at);
   }
   async function refresh(c = ct, preferred = table) {
-    const v: Listing = await call("list", { ct: c });
+    cache.current.clear();
+    const {
+      snapshots = {},
+      ...v
+    }: Listing & { snapshots?: Record<string, Snapshot> } = await call("list", {
+      ct: c,
+    });
+    const at = Date.now();
+    for (const t of v.tables) {
+      const value = snapshots[key(t)];
+      if (value?.text) cache.current.set(cacheKey(t, c), { value, at });
+    }
     target(c);
     reset();
     select(undefined);
@@ -327,7 +363,9 @@ export function Panel({ host }: { host: PluginHostRecord }) {
     if (next) await open(next, c);
   }
   useEffect(() => {
+    const entries = cache.current;
     void task("Connecting", () => refresh());
+    return () => entries.clear();
   }, []);
   function stage(s: string) {
     remember((old) => [...old.slice(-29), draft]);
@@ -352,6 +390,7 @@ export function Panel({ host }: { host: PluginHostRecord }) {
     void task(
       op === "apply" ? "Starting trial" : "Checking syntax",
       async () => {
+        if (op === "apply") cache.current.clear();
         const v = await call(op, {
           text: draft,
           revision: snapshot.revision,
@@ -456,9 +495,14 @@ export function Panel({ host }: { host: PluginHostRecord }) {
             {list?.tables.map((t) => (
               <button
                 key={key(t)}
+                aria-label={key(t)}
                 className={name === key(t) ? "chosen" : ""}
                 disabled={dirty || !!trial}
-                onClick={() => task("Reading policy", () => open(t))}
+                onClick={() => {
+                  const hit = cache.current.get(cacheKey(t, ct));
+                  if (hit) display(t, hit.value, hit.at);
+                  else void task("Reading policy", () => open(t));
+                }}
               >
                 <span className="family">{t.family}</span>
                 <span>{t.name}</span>
@@ -483,11 +527,15 @@ export function Panel({ host }: { host: PluginHostRecord }) {
                   }
                   onClick={() =>
                     task("Creating draft", () =>
-                      open({
-                        family: "inet",
-                        name: "custom_" + newTable,
-                        locked: false,
-                      }),
+                      open(
+                        {
+                          family: "inet",
+                          name: "custom_" + newTable,
+                          locked: false,
+                        },
+                        ct,
+                        true,
+                      ),
                     )
                   }
                 >
@@ -513,7 +561,8 @@ export function Panel({ host }: { host: PluginHostRecord }) {
                     <h2>{table.name}</h2>
                     <small>
                       {table.family} · {Object.keys(chains).length} chains ·{" "}
-                      {rules.length} rules
+                      {rules.length} rules · Snapshot{" "}
+                      {new Date(sampledAt).toLocaleTimeString()}
                     </small>
                   </div>
                   <span className={"pill " + (dirty ? "edited" : "")}>

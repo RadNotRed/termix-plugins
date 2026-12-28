@@ -8,7 +8,7 @@ afterEach(async () => {
   cleanup();
   await app?.deactivate();
 });
-async function setup(edit: boolean, locked = false) {
+async function setup(edit: boolean, locked = false, batch = false) {
   const host = {
     id: 1,
     syncId: "fw-demo",
@@ -21,19 +21,42 @@ async function setup(edit: boolean, locked = false) {
     "table inet " +
     table.name +
     " {\n chain guard {\n  tcp dport 22 accept\n  counter drop\n }\n}\n";
+  const base = {
+    text,
+    revision: "rev",
+    live: text,
+    backups: [],
+    path: "/etc/demo.nft",
+  };
+  let generation = 0;
   const post = vi.fn(async (_: string, q: any) => ({
     data:
       q.op === "list"
         ? {
             host: "demo.test",
             version: "nft",
-            tables: [table],
+            tables: batch
+              ? [
+                  table,
+                  { family: "ip", name: "demo", locked: false },
+                  { family: "inet", name: "large", locked: false },
+                ]
+              : [table],
+            snapshots: batch
+              ? {
+                  "inet demo": base,
+                  "ip demo": {
+                    ...base,
+                    text: text.replace("22", String(8000 + ++generation)),
+                  },
+                }
+              : undefined,
             edit,
             guests: [{ id: "120", name: "media" }],
           }
         : q.op === "read"
           ? {
-              text,
+              text: q.name === "large" ? text.replace("22", "8888") : text,
               revision: "rev",
               live: text,
               backups: [],
@@ -107,4 +130,43 @@ it("uses the discovered inventory and a native startup switch", async () => {
       persist: true,
     }),
   );
+});
+it("switches across families with no SSH request, caches misses, and resamples on Refresh", async () => {
+  const post = await setup(true, false, true);
+  const pick = (name: string) =>
+    fireEvent.click(screen.getByRole("button", { name }));
+  expect(post).toHaveBeenCalledTimes(1);
+  pick("ip demo");
+  expect(screen.getByText("tcp dport 8001 accept")).toBeTruthy();
+  pick("inet demo");
+  expect(screen.getByText("tcp dport 22 accept")).toBeTruthy();
+  expect(post).toHaveBeenCalledTimes(1);
+  pick("inet large");
+  await screen.findByText("tcp dport 8888 accept");
+  pick("ip demo");
+  pick("inet large");
+  pick("ip demo");
+  expect(post).toHaveBeenCalledTimes(2);
+  pick("Refresh");
+  await screen.findByText("tcp dport 8002 accept");
+  pick("inet large");
+  await screen.findByText("tcp dport 8888 accept");
+  expect(post.mock.calls.map((x) => x[1].op)).toEqual([
+    "list",
+    "read",
+    "list",
+    "read",
+  ]);
+});
+it("discards on-demand snapshots when a host tab unmounts", async () => {
+  const first = await setup(true, false, true);
+  fireEvent.click(screen.getByText("large"));
+  await screen.findByText("tcp dport 8888 accept");
+  cleanup();
+  await app.deactivate();
+  const second = await setup(true, false, true);
+  fireEvent.click(screen.getByText("large"));
+  await screen.findByText("tcp dport 8888 accept");
+  for (const post of [first, second])
+    expect(post.mock.calls.map((c) => c[1].op)).toEqual(["list", "read"]);
 });

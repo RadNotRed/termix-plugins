@@ -37,6 +37,7 @@ class AgentTest(unittest.TestCase):
         q=dict(name='demo',family='inet')
         run('nft','-f','-',data='table inet demo {\nchain input {\ntype filter hook input priority 0; policy accept;\ntcp dport 80 counter accept\n}\n}\ntable inet unrelated {}\n')
         before=main(dict(q,op='read'))
+        self.assertEqual(main(dict(op='list'))['snapshots']['inet demo'],before)
         change=dict(q,op='apply',revision=before['revision'],text=before['text'].replace('80','443'))
         with self.assertRaises(ValueError):main(dict(change,text='table inet demo { invalid }'))
         with self.assertRaises(ValueError):main(dict(change,revision='old'))

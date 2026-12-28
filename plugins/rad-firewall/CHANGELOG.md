@@ -1,5 +1,12 @@
 # Rad Firewall
 
+## 0.2.1
+
+### Changed
+
+- Load table snapshots together and reuse them within each host tab. Refresh, changing targets or closing the tab clears the previous snapshots.
+- Show the snapshot time. Keep validation, trials and full ruleset exports live.
+
 ## 0.2.0
 
 ### Added

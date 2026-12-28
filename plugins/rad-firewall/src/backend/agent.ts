@@ -92,21 +92,45 @@ if p.exists():
         p.unlink()
 """
 
+def snapshot(f,t,s):
+    files=history/f/t
+    return dict(text=s,revision=digest(s),live=run('nft','-a','-n','list','table',f,t) if s else '',
+        backups=sorted([p.name for p in files.glob('*.nft')],reverse=True),path=config(f,t)[0] if not protected(f,t) else '')
+
+def listing():
+    items=[]
+    snapshots={}
+    # Keep prefetch below the SSH response limit. Uncached tables still support read.
+    remaining=2*1024*1024
+    deadline=time.monotonic()+1.0
+    for i,(f,t) in enumerate(tables()):
+        items.append(dict(family=f,name=t,locked=protected(f,t) or not re.fullmatch(r'[a-zA-Z_][a-zA-Z0-9_]{0,62}',t)))
+        if i>=24 or remaining<=0 or time.monotonic()>=deadline:continue
+        if not re.fullmatch(r'[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,126}',t):continue
+        try:
+            text=run('nft','-s','-n','list','table',f,t)
+            if len(text)>remaining:continue
+            value=snapshot(f,t,text)
+            size=len(json.dumps(value))
+            if size<=remaining:
+                snapshots[f+' '+t]=value
+                remaining-=size
+        except (ValueError,OSError,subprocess.TimeoutExpired):
+            # A single disappearing or unreadable table must not hide the others.
+            continue
+    return dict(host=os.uname().nodename,version=run('nft','--version').strip(),
+        tables=items,snapshots=snapshots,
+        pending=json.loads(pending.read_text())['key'] if pending.exists() else None)
+
 def main(q):
     op=q['op']
-    if op=='list':
-        return dict(host=os.uname().nodename,version=run('nft','--version').strip(),
-            tables=[dict(family=f,name=t,locked=protected(f,t) or not re.fullmatch(r'[a-zA-Z_][a-zA-Z0-9_]{0,62}',t)) for f,t in tables()],
-            pending=json.loads(pending.read_text())['key'] if pending.exists() else None)
+    if op=='list':return listing()
     if op=='export':return dict(raw=run('nft','-n','list','ruleset'))
     f,t=q['family'],q['name']
     require(f in ('inet','ip','ip6','bridge','netdev','arp') and re.fullmatch(r'[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,126}',t),'Unsupported identifier')
     key=f+' '+t
     files=history/f/t
-    if op=='read':
-        s=read(f,t)
-        return dict(text=s,revision=digest(s),live=run('nft','-a','-n','list','table',f,t) if s else '',
-            backups=sorted([p.name for p in files.glob('*.nft')],reverse=True),path=config(f,t)[0] if not protected(f,t) else '')
+    if op=='read':return snapshot(f,t,read(f,t))
     if op=='backup':
         require(re.fullmatch(r'[0-9TZ-]+-[a-f0-9]+(?:-feed)?\.nft',q['file']),'Invalid backup')
         return dict(text=(files/q['file']).read_text())
