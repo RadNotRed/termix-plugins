@@ -3,7 +3,7 @@
   "registry": "radnotred",
   "name": "RadNotRed’s Termix Plugins",
   "apiVersion": 1,
-  "updatedAt": "2026-12-28T19:29:01.000Z",
+  "updatedAt": "2026-12-28T19:34:56.000Z",
   "plugins": [
     {
       "id": "pihole",
@@ -87,6 +87,27 @@
         "Live Proxmox LXC discovery through the node SSH connection"
       ],
       "versions": [
+        {
+          "version": "0.2.1",
+          "api": "2",
+          "engine": {
+            "termix": ">=26.11.2",
+            "api": "^2.0.0"
+          },
+          "url": "https://github.com/RadNotRed/termix-plugins/releases/download/rad-firewall-v0.2.1/rad-firewall-0.2.1.tmxplug",
+          "sha256": "78cce6f247550997abdb4a0bd398af8d2b00908ff54c85a1f5fb52756bff7f7d",
+          "signature": "Hyf6Gs0csmT/S5nPr7Z+BtltuKMneZHuY2RoTXu5mqzQX5ajfNQ+j8/lO98oLOJyM79B7mC3yUxGCJHcJ6ILDA==",
+          "size": 55084,
+          "capabilities": [
+            "hosts:read",
+            "network:serve",
+            "ui:surface",
+            "ssh:connect",
+            "credentials:use"
+          ],
+          "releaseNotesUrl": "https://github.com/RadNotRed/termix-plugins/releases/tag/rad-firewall-v0.2.1",
+          "publishedAt": "2026-12-28T19:34:56Z"
+        },
         {
           "version": "0.2.0",
           "api": "2",
