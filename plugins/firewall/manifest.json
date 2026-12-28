@@ -1,0 +1,75 @@
+{
+  "id": "firewall",
+  "name": "Firewall",
+  "version": "0.1.0",
+  "description": "Inspect live nftables rules over SSH and safely stage custom rules on Linux hosts and Proxmox containers.",
+  "author": {
+    "name": "RadNotRed"
+  },
+  "license": "Apache-2.0",
+  "category": "Networking",
+  "icon": "Shield",
+  "features": [
+    "Live rules, packet counters and Docker tables",
+    "Rule builder, ordering and native nftables editor",
+    "Load, export and compare policies",
+    "Syntax checks, backups and timed rollback",
+    "Direct SSH and Proxmox LXC targets"
+  ],
+  "engine": {
+    "termix": ">=26.11.2",
+    "api": "^2.0.0"
+  },
+  "capabilities": [
+    "hosts:read",
+    "network:serve",
+    "ui:surface",
+    "ssh:connect",
+    "credentials:use"
+  ],
+  "contributes": {
+    "tabs": [
+      {
+        "id": "firewall",
+        "titleKey": "title",
+        "icon": "Shield",
+        "openFrom": ["host-context-menu", "palette"]
+      }
+    ],
+    "settings": {
+      "host": {
+        "fields": [
+          {
+            "key": "enabled",
+            "type": "boolean",
+            "labelKey": "enabled",
+            "default": false,
+            "defaultable": false,
+            "ownerOnly": true,
+            "hidden": true
+          },
+          {
+            "key": "edit",
+            "type": "boolean",
+            "labelKey": "edit",
+            "default": false,
+            "defaultable": false,
+            "ownerOnly": true,
+            "hidden": true
+          },
+          {
+            "key": "containers",
+            "type": "string",
+            "labelKey": "containers",
+            "default": "",
+            "defaultable": false,
+            "ownerOnly": true,
+            "hidden": true
+          }
+        ]
+      }
+    }
+  },
+  "locales": "locales",
+  "platforms": ["linux", "win32", "darwin"]
+}

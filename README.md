@@ -3,6 +3,7 @@
 Community plugins for Termix 26.11.2 and later.
 
 - [Pi-hole](plugins/pihole) monitors and manages Pi-hole v6 from Termix.
+- [Firewall](plugins/firewall) inspects and edits nftables policies over SSH, including Proxmox LXCs.
 
 ## Install
 
