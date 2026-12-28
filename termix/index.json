@@ -3,7 +3,7 @@
   "registry": "radnotred",
   "name": "RadNotRed’s Termix Plugins",
   "apiVersion": 1,
-  "updatedAt": "2026-12-28T19:18:16.000Z",
+  "updatedAt": "2026-12-28T19:29:01.000Z",
   "plugins": [
     {
       "id": "pihole",
@@ -83,9 +83,31 @@
         "Rule builder, ordering and native nftables editor",
         "Load, export and compare policies",
         "Syntax checks, backups and timed rollback",
-        "Direct SSH and Proxmox LXC targets"
+        "Native folder defaults and per-host overrides",
+        "Live Proxmox LXC discovery through the node SSH connection"
       ],
       "versions": [
+        {
+          "version": "0.2.0",
+          "api": "2",
+          "engine": {
+            "termix": ">=26.11.2",
+            "api": "^2.0.0"
+          },
+          "url": "https://github.com/RadNotRed/termix-plugins/releases/download/rad-firewall-v0.2.0/rad-firewall-0.2.0.tmxplug",
+          "sha256": "2d1d72017cb511c47f4ce17acfb70e173ad53873b86343322c10ac4c35f3f62f",
+          "signature": "Jxe5MQ9qo0Y59XOnWW82wShpD5nwvui+ozEWd2TwG6NDTWOhPX/O6zeMO5kfcDDZO2XxEKiZiwLbiTz3+hdYAQ==",
+          "size": 53147,
+          "capabilities": [
+            "hosts:read",
+            "network:serve",
+            "ui:surface",
+            "ssh:connect",
+            "credentials:use"
+          ],
+          "releaseNotesUrl": "https://github.com/RadNotRed/termix-plugins/releases/tag/rad-firewall-v0.2.0",
+          "publishedAt": "2026-12-28T19:29:01Z"
+        },
         {
           "version": "0.1.0",
           "api": "2",
