@@ -3,7 +3,7 @@
   "registry": "radnotred",
   "name": "RadNotRed’s Termix Plugins",
   "apiVersion": 1,
-  "updatedAt": "2026-12-06T16:25:09.000Z",
+  "updatedAt": "2026-12-28T19:14:01.000Z",
   "plugins": [
     {
       "id": "pihole",
@@ -67,6 +67,45 @@
           ],
           "releaseNotesUrl": "https://github.com/RadNotRed/termix-plugins/releases/tag/pihole-v0.2.0",
           "publishedAt": "2026-12-06T16:07:04Z"
+        }
+      ]
+    },
+    {
+      "id": "firewall",
+      "name": "Firewall",
+      "description": "Inspect live nftables rules over SSH and safely stage custom rules on Linux hosts and Proxmox containers.",
+      "author": "RadNotRed",
+      "category": "Networking",
+      "repository": "https://github.com/RadNotRed/termix-plugins",
+      "icon": "Shield",
+      "features": [
+        "Live rules, packet counters and Docker tables",
+        "Rule builder, ordering and native nftables editor",
+        "Load, export and compare policies",
+        "Syntax checks, backups and timed rollback",
+        "Direct SSH and Proxmox LXC targets"
+      ],
+      "versions": [
+        {
+          "version": "0.1.0",
+          "api": "2",
+          "engine": {
+            "termix": ">=26.11.2",
+            "api": "^2.0.0"
+          },
+          "url": "https://github.com/RadNotRed/termix-plugins/releases/download/firewall-v0.1.0/firewall-0.1.0.tmxplug",
+          "sha256": "f504d86239c1abcba604b351efebc8995bfa23dd0e89b3aae9300cc641247433",
+          "signature": "PNNDdLh3uZBmRP76s1b7RzFxLwf55ooBtKfQtx5MfNDIJdW8XffKGvZ3X9B/EyTO6fkasqCnhVvxS8d3goKSDg==",
+          "size": 52027,
+          "capabilities": [
+            "hosts:read",
+            "network:serve",
+            "ui:surface",
+            "ssh:connect",
+            "credentials:use"
+          ],
+          "releaseNotesUrl": "https://github.com/RadNotRed/termix-plugins/releases/tag/firewall-v0.1.0",
+          "publishedAt": "2026-12-28T19:14:01Z"
         }
       ]
     }
