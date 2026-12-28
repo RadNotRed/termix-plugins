@@ -1,5 +1,5 @@
 {
-  "name": "@termix-plugin/firewall",
+  "name": "@termix-plugin/rad-firewall",
   "private": true,
   "version": "0.1.0",
   "type": "module",

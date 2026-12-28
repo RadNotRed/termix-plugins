@@ -1,13 +1,13 @@
-# Firewall for Termix
+# Rad Firewall for Termix
 
 Inspect Linux nftables from a saved SSH host or from a Proxmox host with LXC guests. Changes stay in a draft until you start a trial. Installing this plugin does not change firewall rules.
 
 ## Connect
 
-1. Install **Firewall** from the [RadNotRed registry](https://raw.githubusercontent.com/RadNotRed/termix-plugins/main/termix/index.json) in Termix 26.11.2 or later.
-2. Edit a Linux SSH host you own. Enable **Firewall**. Start with editing off.
+1. Install **Rad Firewall** from the [RadNotRed registry](https://raw.githubusercontent.com/RadNotRed/termix-plugins/main/termix/index.json) in Termix 26.11.2 or later.
+2. Edit a Linux SSH host you own. Enable **Rad Firewall**. Start with editing off.
 3. For Proxmox, enter the numeric IDs of the containers you administer, separated by commas. Leave the field empty for ordinary Linux hosts. Save.
-4. Open **Firewall** from the host menu. Select the SSH host or a CT. The target name and nft version appear above the tables.
+4. Open **Rad Firewall** from the host menu. Select the SSH host or a CT. The target name and nft version appear above the tables.
 
 The target needs Python 3.9+, nft and root privileges. Termix uses its saved SSH connection, including noninteractive sudo if necessary. Proxmox targets use pct exec and do not need an SSH server in the guest. Only the host owner with manage access can use the plugin. Never grant unrestricted passwordless Python or pct access to an untrusted account. Both are root-equivalent. No agent or extra listening port is installed.
 
@@ -33,4 +33,4 @@ By default, changes affect runtime only. For supported dedicated startup files, 
 
 ## Scope
 
-Common Docker, iptables-nft, firewalld and system table names are protected. The name filter cannot identify every third-party table. Edit only policies you own. The plugin does not manage legacy iptables, Windows Firewall, Proxmox cluster policy or Docker publishing settings. An accept in one table does not imply a port is reachable through every other firewall.
+Common Docker, iptables-nft, firewalld and system table names are protected. The name filter cannot identify every third-party table. Edit only policies you own. The plugin does not manage legacy iptables, Windows Rad Firewall, Proxmox cluster policy or Docker publishing settings. An accept in one table does not imply a port is reachable through every other firewall.

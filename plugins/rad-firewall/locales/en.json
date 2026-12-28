@@ -1,0 +1,7 @@
+{
+  "title": "Rad Firewall",
+  "enabled": "Enable Rad Firewall",
+  "edit": "Allow editing",
+  "containers": "Proxmox CT IDs",
+  "noHost": "Choose a Linux host with Rad Firewall enabled."
+}

@@ -3,7 +3,7 @@
 Community plugins for Termix 26.11.2 and later.
 
 - [Pi-hole](plugins/pihole) monitors and manages Pi-hole v6 from Termix.
-- [Firewall](plugins/firewall) inspects and edits nftables policies over SSH, including Proxmox LXCs.
+- [Rad Firewall](plugins/rad-firewall) inspects and edits nftables policies over SSH, including Proxmox LXCs.
 
 ## Install
 
@@ -16,6 +16,8 @@ https://raw.githubusercontent.com/RadNotRed/termix-plugins/main/termix/index.jso
 Turn on **Update on its own** in a plugin’s settings to receive compatible releases from this registry. Updates that request new capabilities require approval.
 
 ## Develop and release
+
+Check new IDs against the [official registry](https://raw.githubusercontent.com/Termix-SSH/Termix-Registry/main/official/index.json) and bundled plugins first. Termix hides custom plugins that reuse these IDs, even when correctly signed.
 
 Keep each plugin in `plugins/<id>/` with its own manifest, npm package and lockfile, and changelog. The directory name must match the manifest ID. Run the plugin’s build and tests from its own directory.
 

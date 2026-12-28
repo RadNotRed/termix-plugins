@@ -1,7 +1,0 @@
-{
-  "title": "Firewall",
-  "enabled": "Enable Firewall",
-  "edit": "Allow editing",
-  "containers": "Proxmox CT IDs",
-  "noHost": "Choose a Linux host with Firewall enabled."
-}

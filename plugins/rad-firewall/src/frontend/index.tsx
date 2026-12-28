@@ -39,21 +39,21 @@ import {
 } from "../model";
 import { styles } from "./styles";
 const enabled = (h?: PluginHostRecord) =>
-  h?.pluginSettings?.firewall?.enabled === true;
+  h?.pluginSettings?.["rad-firewall"]?.enabled === true;
 function Settings({ form, updateForm }: HostEditorSectionProps) {
-  const v = form.pluginSettings?.firewall ?? {};
+  const v = form.pluginSettings?.["rad-firewall"] ?? {};
   function set(k: string, value: unknown) {
     updateForm((old) => ({
       ...old,
       pluginSettings: {
         ...((old.pluginSettings ?? {}) as object),
-        firewall: { ...v, [k]: value },
+        "rad-firewall": { ...v, [k]: value },
       },
     }));
   }
   return (
     <div className="space-y-3 p-4">
-      <strong>Firewall</strong>
+      <strong>Rad Firewall</strong>
       <label className="block">
         <input
           type="checkbox"
@@ -314,7 +314,7 @@ export function Panel({ host }: { host: PluginHostRecord }) {
     [trial, arm] = useState<{ id: string; until: number }>(),
     [stack, remember] = useState<string[]>([]);
   const file = useRef<HTMLInputElement>(null);
-  const cts = String(host.pluginSettings?.firewall?.containers || "")
+  const cts = String(host.pluginSettings?.["rad-firewall"]?.containers || "")
     .split(/[,\s]+/)
     .filter(Boolean);
   const dirty = draft !== snapshot.text || !!form,
@@ -441,7 +441,7 @@ export function Panel({ host }: { host: PluginHostRecord }) {
         <div className="brand">
           <Shield size={24} />
           <div>
-            <h2>Firewall</h2>
+            <h2>Rad Firewall</h2>
             <small>
               {list?.host || host.ip} · {list?.version || "nftables via SSH"}
             </small>
@@ -580,7 +580,7 @@ export function Panel({ host }: { host: PluginHostRecord }) {
                   </p>
                 )}
                 {!list?.edit && !table.locked && (
-                  <p>Editing is disabled in this host’s Firewall settings.</p>
+                  <p>Editing is disabled in this host’s Rad Firewall settings.</p>
                 )}
                 <nav>
                   {["Rules", "Editor", "Live counters", "Backups"].map((x) => (
@@ -902,7 +902,7 @@ export function Panel({ host }: { host: PluginHostRecord }) {
 }
 export function activate(app: TermixApp) {
   app.registerHostEditorSection({
-    id: "firewall",
+    id: "rad-firewall",
     group: "top",
     titleKey: "title",
     icon: Shield,
@@ -912,7 +912,7 @@ export function activate(app: TermixApp) {
   function Tab({ host }: TabProps) {
     return host ? <Panel key={host.id} host={host} /> : null;
   }
-  app.registerTab("firewall", Tab, {
+  app.registerTab("rad-firewall", Tab, {
     icon: Shield,
     titleKey: "title",
     requiresHost: true,
@@ -920,12 +920,12 @@ export function activate(app: TermixApp) {
     restore: enabled,
   });
   app.registerHostAction({
-    id: "firewall",
+    id: "rad-firewall",
     titleKey: "title",
     icon: Shield,
     kind: "open",
     order: 96,
-    tabType: "firewall",
+    tabType: "rad-firewall",
     when: enabled,
   });
 }

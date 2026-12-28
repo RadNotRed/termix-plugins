@@ -1,6 +1,6 @@
 {
-  "id": "firewall",
-  "name": "Firewall",
+  "id": "rad-firewall",
+  "name": "Rad Firewall",
   "version": "0.1.0",
   "description": "Inspect live nftables rules over SSH and safely stage custom rules on Linux hosts and Proxmox containers.",
   "author": {
@@ -30,7 +30,7 @@
   "contributes": {
     "tabs": [
       {
-        "id": "firewall",
+        "id": "rad-firewall",
         "titleKey": "title",
         "icon": "Shield",
         "openFrom": ["host-context-menu", "palette"]

@@ -14,7 +14,7 @@ async function setup(edit: boolean, locked = false) {
     syncId: "fw-demo",
     ip: "192.0.2.1",
     name: "Example",
-    pluginSettings: { firewall: { enabled: true, edit, containers: "120" } },
+    pluginSettings: { "rad-firewall": { enabled: true, edit, containers: "120" } },
   };
   const table = { family: "inet", name: locked ? "filter" : "demo", locked };
   const text =
@@ -38,13 +38,13 @@ async function setup(edit: boolean, locked = false) {
   app = await renderWithApp(
     { activate },
     {
-      pluginId: "firewall",
+      pluginId: "rad-firewall",
       manifest: manifest as never,
       hosts: [host],
       api: { post } as any,
     },
   );
-  app.renderTab("firewall", { host: host as any });
+  app.renderTab("rad-firewall", { host: host as any });
   await screen.findByText("tcp dport 22 accept");
   return post;
 }

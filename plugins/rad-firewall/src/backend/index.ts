@@ -18,7 +18,7 @@ export function command(
   if (!input || !operations.includes(input.op as string))
     throw Error("Unsupported request");
   if (!edit && !readOps.includes(input.op as string))
-    throw Error("Enable edits in this host’s Firewall settings.");
+    throw Error("Enable edits in this host’s Rad Firewall settings.");
   const ct = input.ct;
   if (
     ct !== "" &&
@@ -41,7 +41,7 @@ export function command(
 }
 export async function execute(ctx: PluginContext, host: number, cmd: string) {
   const { client, dispose } = await ctx.ssh.connect<SSH>(host, {
-    purpose: "firewall",
+    purpose: "rad-firewall",
   });
   let timer: ReturnType<typeof setTimeout>;
   try {
@@ -117,7 +117,7 @@ export async function activate(ctx: PluginContext) {
           .status(403)
           .json({
             error:
-              "Only the host owner can use an enabled Firewall connection.",
+              "Only the host owner can use an enabled Rad Firewall connection.",
           });
         return;
       }
