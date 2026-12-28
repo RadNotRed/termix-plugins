@@ -1,7 +1,12 @@
 {
   "title": "Rad Firewall",
   "enabled": "Enable Rad Firewall",
-  "edit": "Allow editing",
-  "containers": "Proxmox CT IDs",
-  "noHost": "Choose a Linux host with Rad Firewall enabled."
+  "edit": "Allow rule changes",
+  "containers": "Limit to CT IDs (optional)",
+  "noHost": "Choose a Linux host with Rad Firewall enabled.",
+  "enabledHint": "Inspect nftables through this SSH connection. Requires root or noninteractive sudo.",
+  "discover": "Discover Proxmox containers",
+  "discoverHint": "List running LXCs by name and ID when you open or refresh Rad Firewall on a Proxmox node. Other Linux hosts are unaffected.",
+  "editHint": "Allow the host owner to trial changes on the node and selected containers. Leave off for read-only access.",
+  "containersHint": "Leave blank to discover all running containers. Enter IDs such as 100, 120 to restrict access or select guests manually when discovery is off."
 }

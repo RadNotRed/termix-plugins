@@ -5,9 +5,12 @@ Inspect Linux nftables from a saved SSH host or from a Proxmox host with LXC gue
 ## Connect
 
 1. Install **Rad Firewall** from the [RadNotRed registry](https://raw.githubusercontent.com/RadNotRed/termix-plugins/main/termix/index.json) in Termix 26.11.2 or later.
-2. Edit a Linux SSH host you own. Enable **Rad Firewall**. Start with editing off.
-3. For Proxmox, enter the numeric IDs of the containers you administer, separated by commas. Leave the field empty for ordinary Linux hosts. Save.
-4. Open **Rad Firewall** from the host menu. Select the SSH host or a CT. The target name and nft version appear above the tables.
+2. In **Manage → Defaults**, select a folder, then **Rad Firewall**. Turn **Enable Rad Firewall** on and save. Hosts following that default inherit it, including new imports in that folder. Existing explicit choices take precedence. Return a host to inherited settings if it should follow the folder again. You can also set the switch on a single SSH host.
+3. Leave **Allow rule changes** off for inspection. Editing can be enabled separately. A node's settings apply to the guests you access through it.
+4. On a Proxmox SSH node, **Discover Proxmox containers** is on by default. Open **Rad Firewall** from the node menu and choose a running guest by ID and name in **Target**. Refresh to detect changes. Stopped guests are never started. Virtual machines use their own SSH hosts.
+5. To limit a node, edit its host settings and enter comma-separated IDs under **Limit to CT IDs**. Existing ID lists remain restrictions after upgrading. Clear the list for all running CTs. With discovery off, only explicitly listed IDs are available.
+
+Discovery uses the node's local pct inventory. No importer dependency, duplicate host records, or separate guest SSH connections are required. The plugin does not change importer configuration or bulk overwrite host settings.
 
 The target needs Python 3.9+, nft and root privileges. Termix uses its saved SSH connection, including noninteractive sudo if necessary. Proxmox targets use pct exec and do not need an SSH server in the guest. Only the host owner with manage access can use the plugin. Never grant unrestricted passwordless Python or pct access to an untrusted account. Both are root-equivalent. No agent or extra listening port is installed.
 

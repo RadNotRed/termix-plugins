@@ -1,6 +1,7 @@
 import type { PluginContext } from "@termix-ssh/plugin-sdk/backend";
 import type { Router } from "express";
 import type { Readable } from "node:stream";
+import { inventory, inventoryCommand } from "./inventory.js";
 import { agent } from "./agent.js";
 interface SSH {
   exec(
@@ -113,28 +114,50 @@ export async function activate(ctx: PluginContext) {
         !access.isOwner ||
         (await ctx.settings.getHost(id, "enabled")) !== true
       ) {
-        res
-          .status(403)
-          .json({
-            error:
-              "Only the host owner can use an enabled Rad Firewall connection.",
-          });
+        res.status(403).json({
+          error:
+            "Only the host owner can use an enabled Rad Firewall connection.",
+        });
         return;
       }
       const allowed =
         (await ctx.settings.getHost<string>(id, "containers")) || "";
       const edit = (await ctx.settings.getHost(id, "edit")) === true;
-      const result = await execute(ctx, id, command(req.body, allowed, edit));
-      res.status(result.error ? 409 : 200).json({ ...result, edit });
-    } catch (err) {
+      const discover = (await ctx.settings.getHost(id, "discover")) !== false;
+      const needInventory = req.body?.op === "list" || !!req.body?.ct;
+      let rows = "",
+        discoveryError = "";
+      if (discover && needInventory) {
+        try {
+          const data = await execute(ctx, id, inventoryCommand);
+          if (typeof data.rows !== "string") throw Error("Invalid CT list");
+          rows = data.rows;
+        } catch {
+          discoveryError =
+            "Could not list Proxmox containers. Check pct permissions on the SSH host or turn off discovery and set CT IDs manually.";
+          if (req.body?.ct) throw Error(discoveryError);
+        }
+      }
+      const guests = inventory(rows, allowed, discover);
+      const result = await execute(
+        ctx,
+        id,
+        command(req.body, guests.map((g) => g.id).join(","), edit),
+      );
       res
-        .status(502)
+        .status(result.error ? 409 : 200)
         .json({
-          error:
-            err instanceof Error
-              ? err.message.slice(0, 400)
-              : "SSH request failed",
+          ...result,
+          edit,
+          ...(req.body.op === "list" ? { guests, discoveryError } : {}),
         });
+    } catch (err) {
+      res.status(502).json({
+        error:
+          err instanceof Error
+            ? err.message.slice(0, 400)
+            : "SSH request failed",
+      });
     }
   });
 }

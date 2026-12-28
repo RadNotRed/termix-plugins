@@ -1,7 +1,7 @@
 {
   "id": "rad-firewall",
   "name": "Rad Firewall",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Inspect live nftables rules over SSH and safely stage custom rules on Linux hosts and Proxmox containers.",
   "author": {
     "name": "RadNotRed"
@@ -14,7 +14,8 @@
     "Rule builder, ordering and native nftables editor",
     "Load, export and compare policies",
     "Syntax checks, backups and timed rollback",
-    "Direct SSH and Proxmox LXC targets"
+    "Native folder defaults and per-host overrides",
+    "Live Proxmox LXC discovery through the node SSH connection"
   ],
   "engine": {
     "termix": ">=26.11.2",
@@ -38,33 +39,36 @@
     ],
     "settings": {
       "host": {
+        "enableKey": "enabled",
+        "enableLabelKey": "enabled",
+        "enableDescriptionKey": "enabledHint",
         "fields": [
           {
-            "key": "enabled",
+            "key": "discover",
             "type": "boolean",
-            "labelKey": "enabled",
-            "default": false,
-            "defaultable": false,
+            "labelKey": "discover",
+            "descriptionKey": "discoverHint",
+            "default": true,
             "ownerOnly": true,
-            "hidden": true
+            "defaultable": true
           },
           {
             "key": "edit",
             "type": "boolean",
             "labelKey": "edit",
+            "descriptionKey": "editHint",
             "default": false,
-            "defaultable": false,
             "ownerOnly": true,
-            "hidden": true
+            "defaultable": true
           },
           {
             "key": "containers",
             "type": "string",
             "labelKey": "containers",
+            "descriptionKey": "containersHint",
             "default": "",
-            "defaultable": false,
             "ownerOnly": true,
-            "hidden": true
+            "defaultable": false
           }
         ]
       }

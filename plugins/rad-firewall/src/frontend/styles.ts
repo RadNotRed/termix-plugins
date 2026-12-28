@@ -26,7 +26,7 @@ export const styles = `
 .fw .row,
 .fw .brand,
 .fw nav,
-.fw button,
+.fw button:not([role="switch"]),
 .fw .buttons {
   display: flex;
   align-items: center;
@@ -87,7 +87,7 @@ export const styles = `
   display: inline-block;
   vertical-align: middle;
 }
-.fw button,
+.fw button:not([role="switch"]),
 .fw input:not([type="checkbox"]),
 .fw select,
 .fw textarea {
@@ -101,19 +101,19 @@ export const styles = `
   min-width: 0;
   max-width: 100%;
 }
-.fw button {
+.fw button:not([role="switch"]) {
   cursor: pointer;
   font-weight: 520;
   justify-content: center;
 }
-.fw button:hover:enabled,
+.fw button:not([role="switch"]):hover:enabled,
 .fw .chosen,
 .fw .active {
   background: var(--wash);
   color: var(--accent);
   border-color: var(--accent);
 }
-.fw button:disabled {
+.fw button:not([role="switch"]):disabled {
   opacity: 0.45;
   cursor: default;
 }

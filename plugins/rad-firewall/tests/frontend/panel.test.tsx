@@ -14,7 +14,7 @@ async function setup(edit: boolean, locked = false) {
     syncId: "fw-demo",
     ip: "192.0.2.1",
     name: "Example",
-    pluginSettings: { "rad-firewall": { enabled: true, edit, containers: "120" } },
+    pluginSettings: { "rad-firewall": { enabled: true, edit } },
   };
   const table = { family: "inet", name: locked ? "filter" : "demo", locked };
   const text =
@@ -24,7 +24,13 @@ async function setup(edit: boolean, locked = false) {
   const post = vi.fn(async (_: string, q: any) => ({
     data:
       q.op === "list"
-        ? { host: "demo.test", version: "nft", tables: [table], edit }
+        ? {
+            host: "demo.test",
+            version: "nft",
+            tables: [table],
+            edit,
+            guests: [{ id: "120", name: "media" }],
+          }
         : q.op === "read"
           ? {
               text,
@@ -87,4 +93,18 @@ it.each([
     (screen.getByLabelText("Native nftables policy") as HTMLTextAreaElement)
       .readOnly,
   ).toBe(true);
+});
+it("uses the discovered inventory and a native startup switch", async () => {
+  const post = await setup(true);
+  expect(screen.getByText("Target")).toBeTruthy();
+  fireEvent.click(screen.getAllByTitle("Remove from draft")[0]);
+  const toggle = screen.getByRole("switch");
+  fireEvent.click(toggle);
+  fireEvent.click(screen.getByText("Review changes"));
+  await waitFor(() =>
+    expect(post.mock.calls.at(-1)?.[1]).toMatchObject({
+      op: "validate",
+      persist: true,
+    }),
+  );
 });

@@ -1,4 +1,4 @@
-import { SelectField } from "@termix-ssh/plugin-sdk/ui";
+import { SelectField, SwitchRow } from "@termix-ssh/plugin-sdk/ui";
 const opts = (values: string[]) =>
   values.map((value) => ({ value, label: value }));
 import { useState, useEffect, useRef } from "react";
@@ -22,7 +22,6 @@ import {
 import {
   usePluginApi,
   type TermixApp,
-  type HostEditorSectionProps,
   type TabProps,
   type PluginHostRecord,
 } from "@termix-ssh/plugin-sdk/frontend";
@@ -40,56 +39,6 @@ import {
 import { styles } from "./styles";
 const enabled = (h?: PluginHostRecord) =>
   h?.pluginSettings?.["rad-firewall"]?.enabled === true;
-function Settings({ form, updateForm }: HostEditorSectionProps) {
-  const v = form.pluginSettings?.["rad-firewall"] ?? {};
-  function set(k: string, value: unknown) {
-    updateForm((old) => ({
-      ...old,
-      pluginSettings: {
-        ...((old.pluginSettings ?? {}) as object),
-        "rad-firewall": { ...v, [k]: value },
-      },
-    }));
-  }
-  return (
-    <div className="space-y-3 p-4">
-      <strong>Rad Firewall</strong>
-      <label className="block">
-        <input
-          type="checkbox"
-          checked={v.enabled === true}
-          onChange={(e) => set("enabled", e.target.checked)}
-        />{" "}
-        Inspect nftables over SSH
-      </label>
-      {v.enabled === true && (
-        <>
-          <label className="block">
-            <input
-              type="checkbox"
-              checked={v.edit === true}
-              onChange={(e) => set("edit", e.target.checked)}
-            />{" "}
-            Allow this host’s owner to trial rule changes
-          </label>
-          <label className="block">
-            Proxmox CT IDs (optional)
-            <input
-              className="block w-full bg-background p-2 border rounded-md"
-              placeholder="e.g. 100, 120, 201"
-              value={String(v.containers ?? "")}
-              onChange={(e) => set("containers", e.target.value)}
-            />
-          </label>
-          <p>
-            Requires root or noninteractive sudo, Python 3 and nft. Editing also
-            requires systemd. Only enable this for trusted hosts.
-          </p>
-        </>
-      )}
-    </div>
-  );
-}
 function download(name: string, content: string) {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([content], { type: "text/plain" }));
@@ -107,6 +56,8 @@ const empty: Snapshot = {
   backups: [],
 };
 type Listing = {
+  guests?: { id: string; name: string }[];
+  discoveryError?: string;
   host: string;
   version: string;
   tables: Table[];
@@ -314,9 +265,7 @@ export function Panel({ host }: { host: PluginHostRecord }) {
     [trial, arm] = useState<{ id: string; until: number }>(),
     [stack, remember] = useState<string[]>([]);
   const file = useRef<HTMLInputElement>(null);
-  const cts = String(host.pluginSettings?.["rad-firewall"]?.containers || "")
-    .split(/[,\s]+/)
-    .filter(Boolean);
+  const cts = list?.guests ?? [];
   const dirty = draft !== snapshot.text || !!form,
     editable =
       !!list?.edit && !!table && !table.locked && !trial && !list.pending;
@@ -448,7 +397,7 @@ export function Panel({ host }: { host: PluginHostRecord }) {
           </div>
         </div>
         <div className="row">
-          {cts.length > 0 && (
+          {(cts.length > 0 || ct !== "") && (
             <SelectField
               label="Target"
               value={ct || "host"}
@@ -458,7 +407,10 @@ export function Panel({ host }: { host: PluginHostRecord }) {
               }
               options={[
                 { value: "host", label: "SSH host" },
-                ...cts.map((value) => ({ value, label: "CT " + value })),
+                ...cts.map(({ id, name }) => ({
+                  value: id,
+                  label: name ? "CT " + id + " · " + name : "CT " + id,
+                })),
               ]}
             />
           )}
@@ -485,6 +437,7 @@ export function Panel({ host }: { host: PluginHostRecord }) {
           </button>
         </div>
       </header>
+      {list?.discoveryError && <p role="alert">{list.discoveryError}</p>}
       {busy && (
         <div className="progress" role="status">
           {busy}…
@@ -580,7 +533,9 @@ export function Panel({ host }: { host: PluginHostRecord }) {
                   </p>
                 )}
                 {!list?.edit && !table.locked && (
-                  <p>Editing is disabled in this host’s Rad Firewall settings.</p>
+                  <p>
+                    Editing is disabled in this host’s Rad Firewall settings.
+                  </p>
                 )}
                 <nav>
                   {["Rules", "Editor", "Live counters", "Backups"].map((x) => (
@@ -838,18 +793,21 @@ export function Panel({ host }: { host: PluginHostRecord }) {
                       <section className="review">
                         <h3>Deployment</h3>
                         {snapshot.path ? (
-                          <label>
-                            <input
-                              type="checkbox"
-                              checked={persist}
-                              onChange={(e) => {
-                                saveBoot(e.target.checked);
-                                preview(false);
-                                tell("");
-                              }}
-                            />{" "}
-                            Also replace {snapshot.path} after confirmation
-                          </label>
+                          <SwitchRow
+                            label="Save at startup"
+                            description={
+                              "Also replace " +
+                              snapshot.path +
+                              " after confirmation"
+                            }
+                            checked={persist}
+                            disabled={!!busy}
+                            onChange={(value) => {
+                              saveBoot(value);
+                              preview(false);
+                              tell("");
+                            }}
+                          />
                         ) : (
                           <p>
                             Runtime only. No dedicated startup file detected.
@@ -901,14 +859,6 @@ export function Panel({ host }: { host: PluginHostRecord }) {
   );
 }
 export function activate(app: TermixApp) {
-  app.registerHostEditorSection({
-    id: "rad-firewall",
-    group: "top",
-    titleKey: "title",
-    icon: Shield,
-    order: 91,
-    component: Settings,
-  });
   function Tab({ host }: TabProps) {
     return host ? <Panel key={host.id} host={host} /> : null;
   }
